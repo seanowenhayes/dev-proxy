@@ -1,7 +1,6 @@
-// .vscode/settings.json
 {
-    "rust-analyzer.linkedProjects": [
-        "Cargo.toml",
-        "src-tauri/Cargo.toml"
-    ]
+  "deno.enable": true,
+  "deno.lint": true,
+  "deno.enablePaths": ["src", "scripts", "test", "plugins"],
+  "editor.formatOnSave": true
 }

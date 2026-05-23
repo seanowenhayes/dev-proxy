@@ -1,10 +1,26 @@
 {
-    "scripts": {
-        "server": "cargo run",
-        "frontend:dev": "cd frontend && npm run dev",
-        "frontend:build": "cd frontend && npm run build",
-        "tauri:dev": "cd src-tauri && cargo tauri dev",
-        "tauri:build": "cd src-tauri && cargo tauri build",
-        "tauri": "tauri"
-    }
+  "name": "proxy-node",
+  "version": "1.0.0",
+  "description": "Node.js MITM Proxy with Chrome DevTools UI",
+  "type": "module",
+  "scripts": {
+    "start": "node --loader ts-node/esm src/main.ts",
+    "dev": "nodemon --exec node --loader ts-node/esm src/main.ts",
+    "build": "tsc",
+    "trust-ca": "node scripts/trust-ca.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^20.0.0",
+    "@types/ws": "^8.5.0",
+    "express": "^4.18.0",
+    "http-mitm-proxy": "^1.1.0",
+    "nodemon": "^3.0.0",
+    "ts-node": "^10.9.0",
+    "typescript": "^5.9.3",
+    "ws": "^8.13.0"
+  }
 }
