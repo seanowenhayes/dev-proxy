@@ -1,226 +1,155 @@
 # dev-proxy
 
-A desktop GUI application for monitoring and controlling an HTTP/HTTPS proxy server. Built with Rust (Tauri backend), React (shadcn/Tailwind frontend), and TanStack libraries for state management.
+A Node.js HTTP/HTTPS Man-in-the-Middle (MITM) proxy server that streams intercepted traffic to Chrome DevTools Protocol (CDP) client endpoints. This allows you to inspect real-time backend/API HTTP/HTTPS traffic of your application using Chrome's native DevTools frontend!
 
 ## Project Overview
 
-This project monitors API calls flowing through a backend service (e.g., a BFF) by intercepting and logging HTTP traffic. The desktop app provides a UI to start/stop the proxy and view connection logs in real-time.
+This project intercepts network calls flowing from a client (e.g., your browser or application under development) via a proxy, and maps HTTP/HTTPS requests/responses into CDP Network domain events (`Network.requestWillBeSent`, `Network.responseReceived`, etc.). 
+
+By exposing a Chrome DevTools compatible target endpoint, you can use the standard Chrome DevTools Inspector interface (specifically `chrome://inspect`) to view, inspect, filter, and analyze the intercepted traffic.
 
 ## Architecture
 
 ### High-Level Flow
 
 ```
-┌─────────────────────────────────────┐
-│  Frontend (React + shadcn)          │
-│  - Start/stop controls              │
-│  - Status display                   │
-│  - Tauri API integration            │
-└──────────────┬──────────────────────┘
-               │ Tauri Commands
-               ▼
-┌─────────────────────────────────────┐
-│  Tauri Backend (Rust)               │
-│  - Exposes start_proxy command      │
-│  - Calls into proxy-server library  │
-│  - Manages app lifecycle            │
-└──────────────┬──────────────────────┘
-               │ Library API
-               ▼
-┌─────────────────────────────────────┐
-│  proxy-server Library (Rust)        │
-│  - HTTP proxy (CONNECT tunneling)   │
-│  - Axum server for SSE logs         │
-│  - Global start/stop controls       │
-└─────────────────────────────────────┘
+┌───────────────────────────────────────┐
+│ Chrome DevTools (chrome://inspect)    │
+└───────────────────┬───────────────────┘
+                    │ CDP (WebSocket)
+                    ▼
+┌───────────────────────────────────────┐
+│ CDP Server (Port 9222)                │
+│ - Translates HTTP events to CDP       │
+│ - Serves /json metadata endpoints     │
+└───────────────────▲───────────────────┘
+                    │ Events (Request/Response)
+┌───────────────────┴───────────────────┐
+│ MITM Proxy (Port 8080)                │
+│ - Intercepts HTTP/HTTPS traffic       │
+│ - Uses http-mitm-proxy library        │
+└───────────────────────────────────────┘
+                    ▲
+┌───────────────────┴───────────────────┐
+│ Dashboard Server (Port 3000)          │
+│ - Serves CA certificate download      │
+│ - Displays instructions / fallback UI │
+└───────────────────────────────────────┘
 ```
 
 ### Folder Structure
 
 ```
 dev-proxy/
-├── src/                          # Rust proxy library + CLI binary
-│   ├── lib.rs                    # Public API: start_once(sender), stop_if_running(), status()
-│   ├── main.rs                   # CLI entry point
-│   ├── proxy.rs                  # HTTP proxy logic (CONNECT tunneling)
-│   └── app.rs                    # Axum server for SSE + REST endpoints
-├── src-tauri/                    # Tauri desktop backend
-│   ├── src/main.rs               # Tauri app entry, command handlers
-│   ├── tauri.conf.json           # Tauri config (v2 schema)
-│   └── Cargo.toml                # Tauri dependencies
-├── frontend/                     # React frontend
-│   ├── src/
-│   │   ├── App.tsx               # Main component (start/stop UI)
-│   │   ├── main.tsx              # React DOM entry
-│   │   ├── index.css             # Tailwind directives
-│   │   ├── components/ui/
-│   │   │   └── Button.tsx        # shadcn Button component
-│   │   └── utils.ts              # Utility functions (cn())
-│   ├── index.html                # Entry HTML
-│   ├── vite.config.ts            # Vite + React plugin config
-│   └── package.json              # Frontend dependencies
-├── Cargo.toml                    # Root Rust workspace
-├── package.json                  # Root scripts
-└── .gitignore                    # Ignore node_modules, /target
+├── src/                          # TypeScript source files
+│   ├── main.ts                   # Entry point (initializes all servers)
+│   ├── types.ts                  # Shared TypeScript interfaces
+│   ├── proxy/
+│   │   └── mitm-server.ts        # HTTPS MITM Proxy Server using http-mitm-proxy
+│   ├── cdp/
+│   │   ├── cdp-server.ts         # WebSocket/HTTP server for DevTools Protocol
+│   │   └── event-mapper.ts       # Maps proxy events to CDP Network events
+│   └── dashboard/
+│       └── server.ts             # Express server for CA download and setup guide
+├── .http-mitm-proxy/             # Generated SSL CA certificate & keys directory
+├── package.json                  # Scripts & dependencies
+├── tsconfig.json                 # TypeScript compiler configuration
+└── Readme.md                     # Project documentation
 ```
 
 ### Key Components
 
-**proxy-server (Rust Library)**
-- `start_once(sender)` — Spawns proxy in background tasks and returns events via the provided channel
-- Proxy binds to port 3003 (CONNECT tunneling)
+1. **MitmServer (MITM Proxy)**
+   - Listens on port `8080` (binds to `127.0.0.1`).
+   - Acts as an HTTP/HTTPS Man-in-the-Middle proxy using the `http-mitm-proxy` package.
+   - Automatically generates a custom CA certificate and signs on-the-fly certificates to decrypt SSL/TLS traffic.
+   - Emits `request` and `response` events with complete payload data.
 
-**Tauri Backend (src-tauri)**
-- Exposes three commands:
-  - `start_proxy` — Calls `proxy_server::start_once(sender)`
-- Routes commands to frontend via IPC
+2. **CdpServer (Chrome DevTools Protocol Server)**
+   - Listens on port `9222` (binds to `127.0.0.1`).
+   - Implements a subset of the Chrome DevTools Protocol, specifically `/json/list` and `/json/version` HTTP endpoints.
+   - Accepts WebSocket connections from Chrome DevTools and maps `Network.getResponseBody` requests to retrieve raw HTTP response bodies.
 
-**Frontend (React + shadcn)**
-- React hooks for state management (useState)
-- TanStack React Query for async operations (in place for future expansion)
-- Shadcn Button component (customizable, styled with Tailwind)
-- Calls Tauri commands via `@tauri-apps/api`
-- Displays proxy status and start/stop button
+3. **EventMapper**
+   - Connects `MitmServer` events to `CdpServer`.
+   - Formats proxy traffic into CDP Network domain events (`Network.requestWillBeSent`, `Network.responseReceived`, and `Network.loadingFinished`) and broadcasts them to all connected DevTools instances.
+
+4. **Dashboard Server**
+   - Listens on port `3000` (binds to `127.0.0.1`).
+   - Serves the generated root CA certificate `ca.pem` for installation.
+   - Hosts a quick-setup instruction interface.
+
+---
 
 ## Quick Start
 
 ### 1. Install Dependencies
 
+Ensure you have Node.js 20+ installed.
+
 ```bash
-# Install Node dependencies for frontend
-cd frontend
 npm install
-cd ..
-
-# Install Tauri CLI globally (one-time); match the major version used in the Rust
-# dependency (v2 at the time of writing):
-#   npm install -g @tauri-apps/cli@^2
-npm install -g @tauri-apps/cli
 ```
 
-### 2. Start Development
+### 2. Start the Proxy Server
 
-Open **two terminal windows**:
-
-**Terminal 1: Frontend dev server** (runs hot-reload on port **5174**)
-```bash
-npm run frontend:dev
-```
-
-**Terminal 2: Tauri desktop app** (connects to Terminal 1)
-```bash
-npm run tauri:dev
-```
-
-The desktop window will open automatically. Click **Start** to run the proxy, **Stop** to shut it down.
-
-### 3. Build for macOS Distribution
+To run the proxy in development mode (watches for changes and auto-restarts):
 
 ```bash
-# Build frontend and package as .app / .dmg
-npm run frontend:build
-npm run tauri:build
+npm run dev
 ```
 
-Output: `src-tauri/target/release/bundle/`
-
-### 4. (Optional) Run Proxy CLI Without Desktop UI
+Or to build and run in production mode:
 
 ```bash
-cargo run
-# Starts proxy on localhost:3003
-# Axum server on localhost:3030
+npm run build
+npm start
 ```
 
-## Development
+Once started, the console will output:
+- **MITM Proxy**: `127.0.0.1:8080`
+- **CDP Server**: `127.0.0.1:9222`
+- **Dashboard**: `http://127.0.0.1:3000`
 
-### Prerequisites
+---
 
-- Node.js 18+
-- Rust 1.70+
-- Xcode Command Line Tools (macOS)
-- Tauri CLI: `npm install -g @tauri-apps/cli`
+## Setup & Configuration
 
-### Setup & Running
+To intercept HTTPS traffic, you must configure your operating system or browser to trust the proxy's CA certificate and route traffic through the proxy.
 
-See **Quick Start** above for the fastest way to get up and running.
+### 1. Trust the CA Certificate
+1. Open `http://127.0.0.1:3000` in your browser.
+2. Click **Download CA.pem** to download the root certificate.
+3. Trust the downloaded certificate:
+   - **macOS**: Open Keychain Access -> drag/import `ca.pem` into System/login -> Right-click certificate -> Get Info -> Expand **Trust** -> Change "When using this certificate" to **Always Trust**.
+   - **Windows**: Open `certmgr.msc` -> Import `ca.pem` into **Trusted Root Certification Authorities**.
 
-For detailed reference:
+### 2. Configure System/Browser Proxy
+Configure your client application or system network proxy to:
+- **Protocol**: HTTP / HTTPS
+- **Host**: `127.0.0.1`
+- **Port**: `8080`
 
-**Frontend setup**
-```bash
-cd frontend && npm install && cd ..
-```
+### 3. Open Chrome DevTools Inspector
+1. Open a Chromium-based browser (Chrome, Edge, Brave).
+2. Navigate to `chrome://inspect`.
+3. Click **Configure...** next to "Discover network targets".
+4. Add `127.0.0.1:9222`.
+5. Under **Remote Target**, find the **"MITM Proxy"** target and click **inspect**.
+6. Switch to the **Network** tab in the newly opened DevTools window.
+7. Send some traffic through the proxy (port `8080`) to see it recorded in real time!
 
-**Running development servers**
-```bash
-# Terminal 1: Frontend
-npm run frontend:dev        # Runs on http://localhost:5173
-
-# Terminal 2: Tauri
-npm run tauri:dev           # Connects to frontend, opens window with hot-reload
-```
-
-**Building & packaging**
-```bash
-npm run frontend:build      # Vite production build -> frontend/dist
-npm run tauri:build         # Creates .app and .dmg for macOS -> src-tauri/target/release/bundle
-```
-
-**Running proxy without desktop UI**
-```bash
-cargo run                   # CLI-only: proxy on 3003, Axum on 3030
-```
-
-## Configuration
-
-### Environment Variables
-
-In `.env` at repo root:
-```
-PROXY_SERVER_PORT=3003       # HTTP proxy listen port
-AXUM_SERVER_PORT=3030        # REST/SSE server listen port
-```
-
-### Tauri Config
-
-`src-tauri/tauri.conf.json`:
-- `devUrl`: Points to frontend dev server (port 5173)
-- `frontendDist`: Path to built frontend output (`../frontend/dist`)
-- `identifier`: Bundle identifier (`com.proxy.app`)
-- Window dimensions: 800x600
+---
 
 ## Architecture Rationale
 
-**Why separate `src/` and `src-tauri/`?**
-- Keeps concerns isolated: library vs. desktop app
-- Allows running proxy as standalone CLI or via Tauri
-- Simplifies dependency management (Tauri deps don't bloat the library)
-- Standard Tauri monorepo pattern
-
-**Why Tauri over Electron?**
-- Smaller bundle size (~10x smaller)
-- Native Rust backend (no Node.js runtime)
-- OS-level integrations cheaper
-- Full Rust ecosystem for proxy logic
-
-**Why shadcn + Tailwind?**
-- Component library pattern (copy-paste, fully customizable)
-- Tailwind for rapid styling
-- Low overhead compared to Material or Bootstrap
+- **Node.js + http-mitm-proxy**: Utilizing Node.js gives us access to robust stream manipulation and established proxy libraries.
+- **CDP Integration**: By mapping traffic to the native Chrome DevTools Protocol, we completely bypass the need to build a custom, complex UI for log analysis. We leverage Chrome's built-in, highly optimized DevTools frontend for searching, filtering, and inspecting headers/payloads.
+- **TypeScript**: Ensures type safety and cleaner structure for routing events between the proxy listener and WebSocket broadcasts.
 
 ## Future Enhancements
 
-- Real-time log streaming via SSE or WebSocket
-- Request/response filtering and search
-- Export logs as HAR or JSON
-- Settings panel (port configuration, TLS certificate pinning)
-- Dark mode theme toggle
-- Cross-platform native installers (Windows .msi, Linux .deb)
-
-## Notes
-
-- The proxy uses HTTP CONNECT method for HTTPS tunneling
-- Port 3003 (proxy) binds to localhost only; adjust in `src/proxy.rs` if needed
-- Tauri v2 architecture (stable as of March 2026)
-- Frontend built with Vite v4 and esbuild for fast HMR
+- Support for request and response modification/blocking (mocking API responses).
+- Direct HAR file export support.
+- Configurable rules to ignore specific domains or hosts to reduce noise.
+- Automated system proxy configuration utility helper script.
