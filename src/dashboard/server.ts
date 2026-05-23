@@ -87,10 +87,11 @@ export class DashboardServer {
     });
 
     // 3. Download CA Certificate
-    this.app.get('/ca.pem', (req, res) => {
+    this.app.get(['/ca.pem', '/DevProxy-Root-CA.pem', '/DevProxy-Root-CA.crt'], (req, res) => {
       const caPath = join(this.sslCaDir, 'certs', 'ca.pem');
       if (fs.existsSync(caPath)) {
-        res.download(caPath);
+        const filename = req.path.endsWith('.crt') ? 'DevProxy-Root-CA.crt' : 'DevProxy-Root-CA.pem';
+        res.download(caPath, filename);
       } else {
         res.status(404).send('CA certificate not found. Start the proxy first.');
       }
@@ -101,7 +102,7 @@ export class DashboardServer {
     if (fs.existsSync(frontendDist)) {
       this.app.use(express.static(frontendDist));
       this.app.get('*', (req, res, next) => {
-        if (req.path.startsWith('/api') || req.path === '/ca.pem') {
+        if (req.path.startsWith('/api') || req.path === '/ca.pem' || req.path === '/DevProxy-Root-CA.pem' || req.path === '/DevProxy-Root-CA.crt') {
           return next();
         }
         res.sendFile(join(frontendDist, 'index.html'));
@@ -130,7 +131,7 @@ export class DashboardServer {
             <div class="card">
               <h2>1. Install Certificate</h2>
               <p>To intercept HTTPS traffic, you must install and trust the Root CA certificate.</p>
-              <button onclick="window.location.href='/ca.pem'">Download CA.pem</button>
+              <button onclick="window.location.href='/DevProxy-Root-CA.pem'">Download DevProxy-Root-CA.pem</button>
               <p><small>Note: On macOS, you need to open Keychain Access, import the cert, and set it to "Always Trust".</small></p>
             </div>
 

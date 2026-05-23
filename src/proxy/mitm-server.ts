@@ -4,6 +4,8 @@ import { InterceptedSession } from '../types.js';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
+import os from 'node:os';
+import fs from 'node:fs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -16,7 +18,9 @@ export class MitmServer extends EventEmitter {
   constructor(sslCaDir?: string) {
     super();
     this.proxy = new Proxy();
-    this.sslCaDir = sslCaDir || join(__dirname, '..', '..', '.http-mitm-proxy');
+    const localCaDir = join(__dirname, '..', '..', '.http-mitm-proxy');
+    const globalCaDir = join(os.homedir(), '.dev-proxy');
+    this.sslCaDir = sslCaDir || (fs.existsSync(localCaDir) ? localCaDir : globalCaDir);
   }
 
   public async start(port: number = 8080): Promise<void> {
