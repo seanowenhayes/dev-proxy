@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node --loader ts-node/esm src/main.ts",
     "dev": "nodemon --exec node --loader ts-node/esm src/main.ts",
-    "build": "tsc"
+    "build": "tsc",
+    "trust-ca": "node scripts/trust-ca.js"
   },
   "keywords": [],
   "author": "",

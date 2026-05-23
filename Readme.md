@@ -29,12 +29,6 @@ By exposing a Chrome DevTools compatible target endpoint, you can use the standa
 │ - Intercepts HTTP/HTTPS traffic       │
 │ - Uses http-mitm-proxy library        │
 └───────────────────────────────────────┘
-                    ▲
-┌───────────────────┴───────────────────┐
-│ Dashboard Server (Port 3000)          │
-│ - Serves CA certificate download      │
-│ - Displays instructions / fallback UI │
-└───────────────────────────────────────┘
 ```
 
 ### Folder Structure
@@ -46,11 +40,11 @@ dev-proxy/
 │   ├── types.ts                  # Shared TypeScript interfaces
 │   ├── proxy/
 │   │   └── mitm-server.ts        # HTTPS MITM Proxy Server using http-mitm-proxy
-│   ├── cdp/
-│   │   ├── cdp-server.ts         # WebSocket/HTTP server for DevTools Protocol
-│   │   └── event-mapper.ts       # Maps proxy events to CDP Network events
-│   └── dashboard/
-│       └── server.ts             # Express server for CA download and setup guide
+│   └── cdp/
+│       ├── cdp-server.ts         # WebSocket/HTTP server for DevTools Protocol
+│       └── event-mapper.ts       # Maps proxy events to CDP Network events
+├── scripts/
+│   └── trust-ca.js               # Script to automate trusting the CA certificate
 ├── package.json                  # Scripts & dependencies
 ├── tsconfig.json                 # TypeScript compiler configuration
 └── Readme.md                     # Project documentation
@@ -74,11 +68,6 @@ dev-proxy/
 3. **EventMapper**
    - Connects `MitmServer` events to `CdpServer`.
    - Formats proxy traffic into CDP Network domain events (`Network.requestWillBeSent`, `Network.responseReceived`, and `Network.loadingFinished`) and broadcasts them to all connected DevTools instances.
-
-4. **Dashboard Server**
-   - Listens on port `3000` (binds to `127.0.0.1`).
-   - Serves the generated root CA certificate `ca.pem` for installation.
-   - Hosts a quick-setup instruction interface.
 
 ---
 
@@ -110,7 +99,7 @@ npm start
 Once started, the console will output:
 - **MITM Proxy**: `127.0.0.1:8080`
 - **CDP Server**: `127.0.0.1:9222`
-- **Dashboard**: `http://127.0.0.1:3000`
+- **Root CA Certificate**: `~/.dev-proxy/DevProxy-Root-CA.pem`
 
 ---
 
@@ -119,11 +108,13 @@ Once started, the console will output:
 To intercept HTTPS traffic, you must configure your operating system or browser to trust the proxy's CA certificate and route traffic through the proxy.
 
 ### 1. Trust the CA Certificate
-1. Open `http://127.0.0.1:3000` in your browser.
-2. Click **Download DevProxy-Root-CA.pem** (or the `.crt` version) to download the root certificate.
-3. Trust the downloaded certificate:
-   - **macOS**: Double-click `DevProxy-Root-CA.crt` to open Keychain Access -> drag/import it into System/login -> Right-click the certificate -> Get Info -> Expand **Trust** -> Change "When using this certificate" to **Always Trust**.
-   - **Windows**: Open `certmgr.msc` -> Import `DevProxy-Root-CA.pem` into **Trusted Root Certification Authorities**.
+You can automatically import and trust the generated certificate on macOS or Windows using the helper script:
+
+```bash
+npm run trust-ca
+```
+
+*Note: On macOS, this runs a `sudo security` command and will prompt for your system password. On Windows, run the command in an Elevated Command Prompt (Run as Administrator).*
 
 ### 2. Configure System/Browser Proxy
 Configure your client application or system network proxy to:
