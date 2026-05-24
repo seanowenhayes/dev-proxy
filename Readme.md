@@ -133,6 +133,68 @@ Configure your client application or system network proxy to:
 
 ---
 
+## Model Context Protocol (MCP) Integration
+
+This project includes a companion MCP server that exposes tools to let AI agents (like Claude Desktop, Cursor, Claude Code, or Antigravity) inspect and analyze network traffic flowing through the proxy in real-time.
+
+### Tools Exposed to Agents
+
+- `list_traffic`: Query a summary list of intercepted requests (with optional limit, URL search filters, and HTTP method filters).
+- `get_traffic_detail`: Inspect detailed request/response headers and the response body (automatically decodes base64 text/JSON payloads to UTF-8 for easy reading).
+- `clear_traffic`: Clear the current captured traffic cache.
+
+---
+
+### Setup Instructions
+
+Before configuring, make sure to compile the TypeScript code:
+```bash
+npm run build
+```
+
+#### 1. Claude Desktop
+Add the following to your `claude_desktop_config.json` (located at `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS):
+
+```json
+{
+  "mcpServers": {
+    "dev-proxy": {
+      "command": "node",
+      "args": ["/Users/sean/projects/dev-proxy/dist/mcp/server.js"]
+    }
+  }
+}
+```
+
+#### 2. Cursor
+1. Open Cursor Settings -> **Features** -> **MCP**.
+2. Click **+ Add New MCP Server**.
+3. Fill out the details:
+   - **Name**: `dev-proxy`
+   - **Type**: `stdio`
+   - **Command**: `node /Users/sean/projects/dev-proxy/dist/mcp/server.js`
+
+#### 3. Claude Code
+Run the following command in your terminal to register the server:
+```bash
+claude mcp add dev-proxy node /Users/sean/projects/dev-proxy/dist/mcp/server.js
+```
+
+#### 4. Antigravity / Gemini IDE
+Add the following config to your `mcp_config.json` inside your App Data directory:
+```json
+{
+  "mcpServers": {
+    "dev-proxy": {
+      "command": "node",
+      "args": ["/Users/sean/projects/dev-proxy/dist/mcp/server.js"]
+    }
+  }
+}
+```
+
+---
+
 ## Architecture Rationale
 
 - **Node.js + http-mitm-proxy**: Utilizing Node.js gives us access to robust stream manipulation and established proxy libraries.
