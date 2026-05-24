@@ -160,7 +160,7 @@ Add the following to your `claude_desktop_config.json` (located at `~/Library/Ap
   "mcpServers": {
     "dev-proxy": {
       "command": "node",
-      "args": ["/Users/sean/projects/dev-proxy/dist/mcp/server.js"]
+      "args": ["<path-to-dev-proxy-repo>/dist/mcp/server.js"]
     }
   }
 }
@@ -172,12 +172,12 @@ Add the following to your `claude_desktop_config.json` (located at `~/Library/Ap
 3. Fill out the details:
    - **Name**: `dev-proxy`
    - **Type**: `stdio`
-   - **Command**: `node /Users/sean/projects/dev-proxy/dist/mcp/server.js`
+   - **Command**: `node <path-to-dev-proxy-repo>/dist/mcp/server.js`
 
 #### 3. Claude Code
 Run the following command in your terminal to register the server:
 ```bash
-claude mcp add dev-proxy node /Users/sean/projects/dev-proxy/dist/mcp/server.js
+claude mcp add dev-proxy node <path-to-dev-proxy-repo>/dist/mcp/server.js
 ```
 
 #### 4. Antigravity / Gemini IDE
@@ -187,7 +187,7 @@ Add the following config to your `mcp_config.json` inside your App Data director
   "mcpServers": {
     "dev-proxy": {
       "command": "node",
-      "args": ["/Users/sean/projects/dev-proxy/dist/mcp/server.js"]
+      "args": ["<path-to-dev-proxy-repo>/dist/mcp/server.js"]
     }
   }
 }
