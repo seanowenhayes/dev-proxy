@@ -35,7 +35,7 @@ if (platform === 'darwin') {
       certToTrust = globalCrt;
     }
     
-    const command = `sudo security add-trusted-cert -d -r trustAsRoot -k /Library/Keychains/System.keychain "${certToTrust}"`;
+    const command = `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "${certToTrust}"`;
     console.log(`Running: ${command}`);
     execSync(command, { stdio: 'inherit' });
     console.log('\nSuccess! The certificate has been trusted successfully.');
