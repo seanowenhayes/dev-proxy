@@ -1,8 +1,8 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import express from 'express';
-import { Server } from 'http';
+import { Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { InterceptedSession } from '../types.js';
+import { InterceptedSession } from '../types.ts';
 
 export class CdpServer {
   private app = express();
@@ -13,7 +13,8 @@ export class CdpServer {
 
   constructor(
     private port: number,
-    private getSession: (id: string) => InterceptedSession | undefined
+    private getSession: (id: string) => InterceptedSession | undefined,
+    private getSessions: () => InterceptedSession[]
   ) {
     this.setupEndpoints();
     this.wss = new WebSocketServer({ noServer: true });
@@ -21,6 +22,21 @@ export class CdpServer {
   }
 
   private setupEndpoints() {
+    this.app.get('/traffic', (req, res) => {
+      const sessions = this.getSessions();
+      const summary = sessions
+        .map(s => ({
+          id: s.id,
+          method: s.request.method,
+          url: s.request.url,
+          status: s.response ? s.response.status : 'pending',
+          duration: s.response ? `${s.response.endTime - s.request.startTime}ms` : 'pending',
+          startTime: new Date(s.request.startTime).toISOString(),
+        }))
+        .sort((a, b) => b.startTime.localeCompare(a.startTime));
+      res.json(summary);
+    });
+
     this.app.get('/json/version', (req, res) => {
       res.json({
         Browser: 'CDP-Proxy/1.0.0',

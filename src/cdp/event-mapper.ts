@@ -1,6 +1,6 @@
-import { MitmServer } from '../proxy/mitm-server.js';
-import { CdpServer } from './cdp-server.js';
-import { InterceptedSession } from '../types.js';
+import { MitmServer } from '../proxy/mitm-server.ts';
+import { CdpServer } from './cdp-server.ts';
+import { InterceptedSession } from '../types.ts';
 
 export class EventMapper {
   constructor(

@@ -1,0 +1,21 @@
+{
+  "nodeModulesDir": "auto",
+  "compilerOptions": {
+    "strict": false
+  },
+  "tasks": {
+    "start": "deno run --allow-net --allow-read --allow-write --allow-env --allow-sys src/main.ts",
+    "dev": "deno run --allow-net --allow-read --allow-write --allow-env --allow-sys --watch src/main.ts",
+    "trust-ca": "deno run --allow-run --allow-read scripts/trust-ca.js",
+    "mcp": "deno run --allow-net --allow-read --allow-write --allow-env --allow-sys src/mcp/server.ts"
+  },
+  "imports": {
+    "express": "npm:express@^4.18.0",
+    "ws": "npm:ws@^8.13.0",
+    "http-mitm-proxy": "npm:http-mitm-proxy@^1.1.0",
+    "@modelcontextprotocol/sdk/server/mcp.js": "npm:@modelcontextprotocol/sdk@^1.29.0/server/mcp.js",
+    "@modelcontextprotocol/sdk/server/stdio.js": "npm:@modelcontextprotocol/sdk@^1.29.0/server/stdio.js",
+    "@modelcontextprotocol/sdk/": "npm:@modelcontextprotocol/sdk@^1.29.0/",
+    "zod": "npm:zod@^4.4.3"
+  }
+}

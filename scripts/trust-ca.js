@@ -1,7 +1,7 @@
-import { execSync } from 'child_process';
-import os from 'os';
-import path from 'path';
-import fs from 'fs';
+import { execSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
+import fs from 'node:fs';
 
 const homedir = os.homedir();
 const cwd = process.cwd();
@@ -16,7 +16,7 @@ if (fs.existsSync(localPath)) {
 } else if (fs.existsSync(globalPath)) {
   caPath = globalPath;
 } else {
-  console.error('Error: CA certificate not found. Please start the proxy server first (npm run dev) to generate the certificate.');
+  console.error('Error: CA certificate not found. Please start the proxy server first (deno task dev) to generate the certificate.');
   process.exit(1);
 }
 

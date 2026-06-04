@@ -1,9 +1,10 @@
 import { Proxy } from 'http-mitm-proxy';
-import { EventEmitter } from 'events';
-import { InterceptedSession } from '../types.js';
+import { EventEmitter } from 'node:events';
+import { InterceptedSession } from '../types.ts';
 import { randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { Buffer } from 'node:buffer';
 import os from 'node:os';
 import fs from 'node:fs';
 
@@ -95,6 +96,10 @@ export class MitmServer extends EventEmitter {
 
   public getSession(id: string): InterceptedSession | undefined {
     return this.sessions.get(id);
+  }
+
+  public getSessions(): InterceptedSession[] {
+    return Array.from(this.sessions.values());
   }
 
   public stop() {

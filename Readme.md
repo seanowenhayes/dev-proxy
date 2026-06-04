@@ -1,6 +1,6 @@
 # dev-proxy
 
-A Node.js HTTP/HTTPS Man-in-the-Middle (MITM) proxy server that streams intercepted traffic to Chrome DevTools Protocol (CDP) client endpoints. This allows you to inspect real-time backend/API HTTP/HTTPS traffic of your application using Chrome's native DevTools frontend!
+A Deno-based HTTP/HTTPS Man-in-the-Middle (MITM) proxy server that streams intercepted traffic to Chrome DevTools Protocol (CDP) client endpoints. This allows you to inspect real-time backend/API HTTP/HTTPS traffic of your application using Chrome's native DevTools frontend!
 
 ## Project Overview
 
@@ -73,32 +73,27 @@ dev-proxy/
 
 ## Quick Start
 
-### 1. Install Dependencies
+### 1. Install Deno
 
-Ensure you have Node.js 20+ installed.
-
-```bash
-npm install
-```
+Ensure you have [Deno](https://deno.com) 2.0+ installed on your system.
 
 ### 2. Start the Proxy Server
 
 To run the proxy in development mode (watches for changes and auto-restarts):
 
 ```bash
-npm run dev
+deno task dev
 ```
 
-Or to build and run in production mode:
+Or to run in production mode:
 
 ```bash
-npm run build
-npm start
+deno task start
 ```
 
 Once started, the console will output:
-- **MITM Proxy**: `127.0.0.1:8080`
-- **CDP Server**: `127.0.0.1:9222`
+- **MITM Proxy**: `127.0.0.1:8080` (or configured port)
+- **CDP Server**: `127.0.0.1:9222` (or configured port)
 - **Root CA Certificate**: `~/.dev-proxy/DevProxy-Root-CA.pem`
 
 ---
@@ -108,10 +103,10 @@ Once started, the console will output:
 To intercept HTTPS traffic, you must configure your operating system or browser to trust the proxy's CA certificate and route traffic through the proxy.
 
 ### 1. Trust the CA Certificate
-You can automatically import and trust the generated certificate on macOS or Windows using the helper script:
+You can automatically import and trust the generated certificate on macOS or Windows using the helper task:
 
 ```bash
-npm run trust-ca
+deno task trust-ca
 ```
 
 *Note: On macOS, this runs a `sudo security` command and will prompt for your system password. On Windows, run the command in an Elevated Command Prompt (Run as Administrator).*
@@ -147,10 +142,7 @@ This project includes a companion MCP server that exposes tools to let AI agents
 
 ### Setup Instructions
 
-Before configuring, make sure to compile the TypeScript code:
-```bash
-npm run build
-```
+To configure the MCP server, register it in your agent settings using the Deno run command directly (no manual build/compile step is required):
 
 #### 1. Claude Desktop
 Add the following to your `claude_desktop_config.json` (located at `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS):
@@ -159,8 +151,8 @@ Add the following to your `claude_desktop_config.json` (located at `~/Library/Ap
 {
   "mcpServers": {
     "dev-proxy": {
-      "command": "node",
-      "args": ["<path-to-dev-proxy-repo>/dist/mcp/server.js"]
+      "command": "deno",
+      "args": ["run", "-A", "<path-to-dev-proxy-repo>/src/mcp/server.ts"]
     }
   }
 }
@@ -172,12 +164,12 @@ Add the following to your `claude_desktop_config.json` (located at `~/Library/Ap
 3. Fill out the details:
    - **Name**: `dev-proxy`
    - **Type**: `stdio`
-   - **Command**: `node <path-to-dev-proxy-repo>/dist/mcp/server.js`
+   - **Command**: `deno run -A <path-to-dev-proxy-repo>/src/mcp/server.ts`
 
 #### 3. Claude Code
 Run the following command in your terminal to register the server:
 ```bash
-claude mcp add dev-proxy node <path-to-dev-proxy-repo>/dist/mcp/server.js
+claude mcp add dev-proxy deno run -A <path-to-dev-proxy-repo>/src/mcp/server.ts
 ```
 
 #### 4. Antigravity / Gemini IDE
@@ -186,8 +178,8 @@ Add the following config to your `mcp_config.json` inside your App Data director
 {
   "mcpServers": {
     "dev-proxy": {
-      "command": "node",
-      "args": ["<path-to-dev-proxy-repo>/dist/mcp/server.js"]
+      "command": "deno",
+      "args": ["run", "-A", "<path-to-dev-proxy-repo>/src/mcp/server.ts"]
     }
   }
 }
@@ -197,7 +189,7 @@ Add the following config to your `mcp_config.json` inside your App Data director
 
 ## Architecture Rationale
 
-- **Node.js + http-mitm-proxy**: Utilizing Node.js gives us access to robust stream manipulation and established proxy libraries.
+- **Deno + http-mitm-proxy**: Utilizing Deno gives us native TypeScript execution, built-in task running, and access to npm packages (like http-mitm-proxy) via Deno's npm specifiers.
 - **CDP Integration**: By mapping traffic to the native Chrome DevTools Protocol, we completely bypass the need to build a custom, complex UI for log analysis. We leverage Chrome's built-in, highly optimized DevTools frontend for searching, filtering, and inspecting headers/payloads.
 - **TypeScript**: Ensures type safety and cleaner structure for routing events between the proxy listener and WebSocket broadcasts.
 
