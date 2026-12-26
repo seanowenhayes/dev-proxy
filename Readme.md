@@ -1,209 +1,127 @@
 # dev-proxy
 
-A Node.js HTTP/HTTPS Man-in-the-Middle (MITM) proxy server that streams intercepted traffic to Chrome DevTools Protocol (CDP) client endpoints. This allows you to inspect real-time backend/API HTTP/HTTPS traffic of your application using Chrome's native DevTools frontend!
+[![ci](https://github.com/seanowenhayes/dev-proxy/actions/workflows/ci.yml/badge.svg)](https://github.com/seanowenhayes/dev-proxy/actions/workflows/ci.yml)
+[![MIT licence](https://img.shields.io/badge/licence-MIT-green)](LICENSE)
 
-## Project Overview
+See the HTTP and HTTPS traffic of any app in Chrome DevTools, even if the app is not a
+browser: a backend service, a mobile app or a command-line tool. AI agents can read the
+same traffic through an [MCP](https://modelcontextprotocol.io) server.
 
-This project intercepts network calls flowing from a client (e.g., your browser or application under development) via a proxy, and maps HTTP/HTTPS requests/responses into CDP Network domain events (`Network.requestWillBeSent`, `Network.responseReceived`, etc.). 
+![Requests from curl in the Chrome DevTools Network panel, including a 404 and a refused connection](docs/network.png)
 
-By exposing a Chrome DevTools compatible target endpoint, you can use the standard Chrome DevTools Inspector interface (specifically `chrome://inspect`) to view, inspect, filter, and analyze the intercepted traffic.
+DevTools only records browser pages. dev-proxy sits between your app and the internet and
+describes what it sees in the Chrome DevTools Protocol, so you get the Network panel you
+already know instead of another interface to learn.
 
-## Architecture
+## How it works
 
-### High-Level Flow
-
-```
-┌───────────────────────────────────────┐
-│ Chrome DevTools (chrome://inspect)    │
-└───────────────────┬───────────────────┘
-                    │ CDP (WebSocket)
-                    ▼
-┌───────────────────────────────────────┐
-│ CDP Server (Port 9222)                │
-│ - Translates HTTP events to CDP       │
-│ - Serves /json metadata endpoints     │
-└───────────────────▲───────────────────┘
-                    │ Events (Request/Response)
-┌───────────────────┴───────────────────┐
-│ MITM Proxy (Port 8080)                │
-│ - Intercepts HTTP/HTTPS traffic       │
-│ - Uses http-mitm-proxy library        │
-└───────────────────────────────────────┘
+```mermaid
+flowchart LR
+    APP[Your app] <--> PROXY[Proxy<br/>:8080]
+    PROXY <--> API[Any server]
+    PROXY -- request and<br/>response events --> CDP[DevTools Protocol<br/>server :9222]
+    CDP <--> DT[Chrome DevTools]
+    CDP <--> MCP[MCP server] <--> AI[AI agent]
 ```
 
-### Folder Structure
+- **Proxy** (`src/proxy`): decrypts HTTPS with a certificate authority created on your
+  machine, and passes every byte on unchanged.
+- **DevTools server** (`src/cdp`): turns each request, response and failure into the
+  `Network.*` events DevTools expects, and decodes gzip, Brotli, zstd and deflate bodies.
+- **MCP server** (`src/mcp`): connects to the same endpoint as DevTools and lets an agent
+  list, read and clear requests.
 
-```
-dev-proxy/
-├── src/                          # TypeScript source files
-│   ├── main.ts                   # Entry point (initializes all servers)
-│   ├── types.ts                  # Shared TypeScript interfaces
-│   ├── proxy/
-│   │   └── mitm-server.ts        # HTTPS MITM Proxy Server using http-mitm-proxy
-│   └── cdp/
-│       ├── cdp-server.ts         # WebSocket/HTTP server for DevTools Protocol
-│       └── event-mapper.ts       # Maps proxy events to CDP Network events
-├── scripts/
-│   └── trust-ca.js               # Script to automate trusting the CA certificate
-├── package.json                  # Scripts & dependencies
-├── tsconfig.json                 # TypeScript compiler configuration
-└── Readme.md                     # Project documentation
+Both ports only listen on `127.0.0.1`.
 
-~/.dev-proxy/                     # Globally stored SSL CA certificate & keys
-```
+## Quick start
 
-### Key Components
-
-1. **MitmServer (MITM Proxy)**
-   - Listens on port `8080` (binds to `127.0.0.1`).
-   - Acts as an HTTP/HTTPS Man-in-the-Middle proxy using the `http-mitm-proxy` package.
-   - Automatically generates a custom CA certificate and signs on-the-fly certificates to decrypt SSL/TLS traffic.
-   - Emits `request` and `response` events with complete payload data.
-
-2. **CdpServer (Chrome DevTools Protocol Server)**
-   - Listens on port `9222` (binds to `127.0.0.1`).
-   - Implements a subset of the Chrome DevTools Protocol, specifically `/json/list` and `/json/version` HTTP endpoints.
-   - Accepts WebSocket connections from Chrome DevTools and maps `Network.getResponseBody` requests to retrieve raw HTTP response bodies.
-
-3. **EventMapper**
-   - Connects `MitmServer` events to `CdpServer`.
-   - Formats proxy traffic into CDP Network domain events (`Network.requestWillBeSent`, `Network.responseReceived`, and `Network.loadingFinished`) and broadcasts them to all connected DevTools instances.
-
----
-
-## Quick Start
-
-### 1. Install Dependencies
-
-Ensure you have Node.js 20+ installed.
+You need Node.js 22.15 or later.
 
 ```bash
+git clone https://github.com/seanowenhayes/dev-proxy.git
+cd dev-proxy
 npm install
-```
-
-### 2. Start the Proxy Server
-
-To run the proxy in development mode (watches for changes and auto-restarts):
-
-```bash
-npm run dev
-```
-
-Or to build and run in production mode:
-
-```bash
 npm run build
 npm start
 ```
 
-Once started, the console will output:
-- **MITM Proxy**: `127.0.0.1:8080`
-- **CDP Server**: `127.0.0.1:9222`
-- **Root CA Certificate**: `~/.dev-proxy/DevProxy-Root-CA.pem`
+Send something through it. This trusts the certificate for one command only:
 
----
+```bash
+curl -x http://127.0.0.1:8080 --cacert ~/.dev-proxy/DevProxy-Root-CA.pem https://api.github.com
+```
 
-## Setup & Configuration
+To watch in DevTools:
 
-To intercept HTTPS traffic, you must configure your operating system or browser to trust the proxy's CA certificate and route traffic through the proxy.
+1. Open `chrome://inspect` in Chrome, Edge or Brave.
+2. Click **Configure...** and add `127.0.0.1:9222`.
+3. Under **Remote Target**, find **MITM Proxy**, click **inspect** and open **Network**.
 
-### 1. Trust the CA Certificate
-You can automatically import and trust the generated certificate on macOS or Windows using the helper script:
+![A gzipped JSON response, decoded in the Preview tab](docs/preview.png)
+
+### Other apps
+
+Set the app's or system's HTTP and HTTPS proxy to `127.0.0.1:8080`. For HTTPS, the app
+must also trust the certificate. On macOS and Windows this trusts it for the whole system,
+and on Linux it prints the commands to run:
 
 ```bash
 npm run trust-ca
 ```
 
-*Note: On macOS, this runs a `sudo security` command and will prompt for your system password. On Windows, run the command in an Elevated Command Prompt (Run as Administrator).*
+> **Only do this on a development machine.** Anyone who gets the private key in
+> `~/.dev-proxy/keys` could read your HTTPS traffic. When you no longer need it, remove the
+> certificate from your system's trusted certificates and delete `~/.dev-proxy`.
 
-### 2. Configure System/Browser Proxy
-Configure your client application or system network proxy to:
-- **Protocol**: HTTP / HTTPS
-- **Host**: `127.0.0.1`
-- **Port**: `8080`
+## Use it from an AI agent
 
-### 3. Open Chrome DevTools Inspector
-1. Open a Chromium-based browser (Chrome, Edge, Brave).
-2. Navigate to `chrome://inspect`.
-3. Click **Configure...** next to "Discover network targets".
-4. Add `127.0.0.1:9222`.
-5. Under **Remote Target**, find the **"MITM Proxy"** target and click **inspect**.
-6. Switch to the **Network** tab in the newly opened DevTools window.
-7. Send some traffic through the proxy (port `8080`) to see it recorded in real time!
+With the proxy running, register the MCP server. For Claude Code:
 
----
-
-## Model Context Protocol (MCP) Integration
-
-This project includes a companion MCP server that exposes tools to let AI agents (like Claude Desktop, Cursor, Claude Code, or Antigravity) inspect and analyze network traffic flowing through the proxy in real-time.
-
-### Tools Exposed to Agents
-
-- `list_traffic`: Query a summary list of intercepted requests (with optional limit, URL search filters, and HTTP method filters).
-- `get_traffic_detail`: Inspect detailed request/response headers and the response body (automatically decodes base64 text/JSON payloads to UTF-8 for easy reading).
-- `clear_traffic`: Clear the current captured traffic cache.
-
----
-
-### Setup Instructions
-
-Before configuring, make sure to compile the TypeScript code:
 ```bash
-npm run build
+claude mcp add dev-proxy -- node /path/to/dev-proxy/dist/mcp/server.js
 ```
 
-#### 1. Claude Desktop
-Add the following to your `claude_desktop_config.json` (located at `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS):
+For Claude Desktop, Cursor and most other clients, add this to the MCP settings:
 
 ```json
 {
   "mcpServers": {
     "dev-proxy": {
       "command": "node",
-      "args": ["<path-to-dev-proxy-repo>/dist/mcp/server.js"]
+      "args": ["/path/to/dev-proxy/dist/mcp/server.js"]
     }
   }
 }
 ```
 
-#### 2. Cursor
-1. Open Cursor Settings -> **Features** -> **MCP**.
-2. Click **+ Add New MCP Server**.
-3. Fill out the details:
-   - **Name**: `dev-proxy`
-   - **Type**: `stdio`
-   - **Command**: `node <path-to-dev-proxy-repo>/dist/mcp/server.js`
+| Tool | What it does |
+|---|---|
+| `list_traffic` | lists recent requests, filtered by URL or method |
+| `get_traffic_detail` | shows one request's headers and decoded response body |
+| `clear_traffic` | forgets the requests seen so far |
 
-#### 3. Claude Code
-Run the following command in your terminal to register the server:
+The agent sees everything the proxy does, including cookies and tokens in headers.
+
+## Limits
+
+- Request bodies are passed on but not shown yet.
+- DevTools and the MCP server only see requests made after they connect.
+- The last 1,000 requests are kept, in memory only.
+
+## Development
+
 ```bash
-claude mcp add dev-proxy node <path-to-dev-proxy-repo>/dist/mcp/server.js
+npm run dev         # restart on changes
+npm test            # sends real requests through the proxy, all on this machine
+npm run typecheck
 ```
 
-#### 4. Antigravity / Gemini IDE
-Add the following config to your `mcp_config.json` inside your App Data directory:
-```json
-{
-  "mcpServers": {
-    "dev-proxy": {
-      "command": "node",
-      "args": ["<path-to-dev-proxy-repo>/dist/mcp/server.js"]
-    }
-  }
-}
-```
+## Credits
 
----
+This began as a fork of Zachary Iles's
+[cdp-proxy-interceptor](https://github.com/zackiles/cdp-proxy-interceptor), a proxy for the
+DevTools Protocol itself. It has since been rewritten to do a different job, and the early
+history is his. HTTPS interception uses
+[http-mitm-proxy](https://github.com/joeferner/node-http-mitm-proxy).
 
-## Architecture Rationale
-
-- **Node.js + http-mitm-proxy**: Utilizing Node.js gives us access to robust stream manipulation and established proxy libraries.
-- **CDP Integration**: By mapping traffic to the native Chrome DevTools Protocol, we completely bypass the need to build a custom, complex UI for log analysis. We leverage Chrome's built-in, highly optimized DevTools frontend for searching, filtering, and inspecting headers/payloads.
-- **TypeScript**: Ensures type safety and cleaner structure for routing events between the proxy listener and WebSocket broadcasts.
-
-## Future Enhancements
-
-- Support for request and response modification/blocking (mocking API responses).
-- Direct HAR file export support.
-- Configurable rules to ignore specific domains or hosts to reduce noise.
-- Automated system proxy configuration utility helper script.
+[MIT licence](LICENSE)
