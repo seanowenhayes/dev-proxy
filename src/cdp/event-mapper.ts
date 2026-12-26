@@ -18,6 +18,15 @@ export class EventMapper {
     this.mitmServer.on('response', (session: InterceptedSession) => {
       this.handleResponse(session);
     });
+
+    this.mitmServer.on('failure', (session: InterceptedSession) => {
+      this.cdpServer.broadcast('Network.loadingFailed', {
+        requestId: session.id,
+        timestamp: Date.now() / 1000,
+        type: 'Other',
+        errorText: session.error,
+      });
+    });
   }
 
   private handleRequest(session: InterceptedSession) {
@@ -53,9 +62,9 @@ export class EventMapper {
       response: {
         url: request.url,
         status: response.status,
-        statusText: 'OK',
+        statusText: response.statusText,
         headers: response.headers || {},
-        mimeType: (response.headers?.['content-type'] as string) || 'text/plain',
+        mimeType: String(response.headers['content-type'] ?? 'text/plain').split(';')[0].trim(),
         connectionReused: true,
         connectionId: 0,
         encodedDataLength: response.body?.length || 0,

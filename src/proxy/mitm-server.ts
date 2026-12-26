@@ -10,10 +10,14 @@ import fs from 'node:fs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
+/** Older sessions are dropped, so a long run does not keep every body in memory. */
+export const MAX_SESSIONS = 1000;
+
 export class MitmServer extends EventEmitter {
   private proxy: Proxy;
   private sessions: Map<string, InterceptedSession> = new Map();
   private sslCaDir: string;
+  private requestIds: WeakMap<object, string> = new WeakMap();
 
   constructor(sslCaDir?: string) {
     super();
@@ -26,6 +30,7 @@ export class MitmServer extends EventEmitter {
   public async start(port: number = 8080): Promise<void> {
     this.proxy.onError((ctx: any, err: any) => {
       console.error('Proxy Error:', err);
+      this.fail(ctx, err);
     });
 
     this.proxy.onRequest((ctx: any, callback: any) => {
@@ -49,6 +54,10 @@ export class MitmServer extends EventEmitter {
       };
 
       this.sessions.set(requestId, session);
+      this.requestIds.set(ctx, requestId);
+      if (this.sessions.size > MAX_SESSIONS) {
+        this.sessions.delete(this.sessions.keys().next().value!);
+      }
       this.emit('request', session);
 
       ctx.onResponse((ctx: any, callback: any) => {
@@ -65,6 +74,7 @@ export class MitmServer extends EventEmitter {
             session.response = {
               id: requestId,
               status: response ? response.statusCode : ctx.proxyToClientResponse.statusCode,
+              statusText: response?.statusMessage ?? '',
               headers: response ? response.headers : {},
               endTime: Date.now(),
               body: Buffer.concat(responseChunks),
@@ -80,17 +90,30 @@ export class MitmServer extends EventEmitter {
       return callback();
     });
 
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+      // The library reports a port already in use here, not to the listen callback
+      this.proxy.onError((_ctx: any, err: any, kind?: string) => {
+        if (kind === 'HTTP_SERVER_ERROR') reject(err);
+      });
       this.proxy.listen({ port, host: '127.0.0.1', sslCaDir: this.sslCaDir }, (err: any) => {
         if (err) {
-          console.error('Failed to start proxy:', err);
-        } else {
-          console.log(`MITM Proxy listening on 127.0.0.1:${port}`);
-          console.log(`SSL CA directory: ${this.sslCaDir}`);
+          reject(err);
+          return;
         }
+        console.log(`MITM Proxy listening on 127.0.0.1:${port}`);
+        console.log(`SSL CA directory: ${this.sslCaDir}`);
         resolve();
       });
     });
+  }
+
+  /** Report a request that will never get a response, such as when the server is down. */
+  private fail(ctx: any, err: any) {
+    const id = ctx && this.requestIds.get(ctx);
+    const session = id && this.sessions.get(id);
+    if (!session || session.response || session.error) return;
+    session.error = err?.code ?? err?.message ?? 'unknown error';
+    this.emit('failure', session);
   }
 
   public getSession(id: string): InterceptedSession | undefined {

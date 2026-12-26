@@ -2,6 +2,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import express from 'express';
 import { Server } from 'http';
 import { randomUUID } from 'node:crypto';
+import { decodeContent } from '../body.js';
 import { InterceptedSession } from '../types.js';
 
 export class CdpServer {
@@ -79,7 +80,10 @@ export class CdpServer {
         ws.send(JSON.stringify({
           id,
           result: {
-            body: session.response.body.toString('base64'),
+            body: decodeContent(
+              session.response.body,
+              session.response.headers['content-encoding']
+            ).toString('base64'),
             base64Encoded: true
           }
         }));
@@ -117,11 +121,13 @@ export class CdpServer {
   }
 
   public async start(): Promise<void> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       this.server = this.app.listen(this.port, '127.0.0.1', () => {
         console.log(`CDP Server listening on 127.0.0.1:${this.port}`);
         resolve();
       });
+
+      this.server.on('error', reject);
 
       this.server.on('upgrade', (request, socket, head) => {
         const url = new URL(request.url!, `http://${request.headers.host}`);
